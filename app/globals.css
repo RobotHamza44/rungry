@@ -30,7 +30,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -43,6 +44,7 @@ summary {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 summary:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--orange) 35%, transparent);
   outline-offset: 2px;
@@ -375,6 +377,7 @@ summary:focus-visible {
 }
 
 .metric-field > span:first-child,
+.metric-field > label,
 .compact-field > span:first-child,
 .compact-field legend {
   color: #656668;
@@ -420,6 +423,25 @@ summary:focus-visible {
   font-size: 11px;
   font-weight: 720;
   text-transform: uppercase;
+}
+
+.input-shell select {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid #d7d7d2;
+  color: #6f7072;
+  cursor: pointer;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 760;
+  margin-left: 12px;
+  outline: 0;
+  padding: 8px 4px 8px 12px;
+}
+
+.input-shell select:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
 }
 
 .metric-field small {
@@ -473,6 +495,13 @@ summary:focus-visible {
 
 .activity-switch button {
   font-size: 11px;
+}
+
+.activity-help {
+  color: #8a8b8d;
+  font-size: 10px;
+  line-height: 1.4;
+  margin-top: 7px;
 }
 
 .result-card {

@@ -1,6 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import {
+  formatPace,
+  formatPaceInput,
+  inputNumber,
+  KM_PER_MILE,
+  parsePaceInput,
+  type PaceUnit,
+} from "./pace-units";
 
 type InputPair = "distance-time" | "pace-time" | "pace-distance";
 type DistanceUnit = "km" | "mi";
@@ -21,7 +29,6 @@ type Calculation = {
   warning: string | null;
 };
 
-const KM_PER_MILE = 1.609344;
 const KG_PER_LB = 0.45359237;
 
 const pairOptions: Array<{
@@ -30,8 +37,8 @@ const pairOptions: Array<{
   label: string;
 }> = [
   { value: "distance-time", eyebrow: "01", label: "Distance + time" },
-  { value: "pace-time", eyebrow: "02", label: "Pace + time" },
-  { value: "pace-distance", eyebrow: "03", label: "Pace + distance" },
+  { value: "pace-time", eyebrow: "02", label: "Pace or speed + time" },
+  { value: "pace-distance", eyebrow: "03", label: "Pace or speed + distance" },
 ];
 
 function parseClock(value: string) {
@@ -40,7 +47,7 @@ function parseClock(value: string) {
 
   if (!trimmed.includes(":")) {
     const minutes = Number(trimmed);
-    return minutes > 0 ? minutes : Number.NaN;
+    return Number.isFinite(minutes) && minutes > 0 ? minutes : Number.NaN;
   }
 
   const parts = trimmed.split(":").map(Number);
@@ -76,22 +83,12 @@ function formatClock(minutes: number) {
   return `${mins}:${String(seconds).padStart(2, "0")}`;
 }
 
-function formatPace(minutes: number) {
-  const totalSeconds = Math.max(0, Math.round(minutes * 60));
-  const mins = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${mins}:${String(seconds).padStart(2, "0")}`;
-}
-
-function inputNumber(value: number, digits = 2) {
-  return Number(value.toFixed(digits)).toString();
-}
-
 function calculateWorkout({
   pair,
   distance,
   duration,
   pace,
+  paceUnit,
   distanceUnit,
   weight,
   weightUnit,
@@ -102,6 +99,7 @@ function calculateWorkout({
   distance: string;
   duration: string;
   pace: string;
+  paceUnit: PaceUnit;
   distanceUnit: DistanceUnit;
   weight: string;
   weightUnit: WeightUnit;
@@ -110,7 +108,7 @@ function calculateWorkout({
 }): { result: Calculation | null; error: string | null } {
   const distanceValue = Number(distance);
   const durationValue = parseClock(duration);
-  const paceValue = parseClock(pace);
+  const paceMinKmInput = parsePaceInput(pace, paceUnit);
   const weightValue = Number(weight);
   const inclineValue = Number(incline);
 
@@ -124,30 +122,43 @@ function calculateWorkout({
 
   const distanceKmInput =
     distanceUnit === "km" ? distanceValue : distanceValue * KM_PER_MILE;
-  const paceMinKmInput =
-    distanceUnit === "km" ? paceValue : paceValue / KM_PER_MILE;
 
   let distanceKm: number;
   let durationMin: number;
   let paceMinKm: number;
 
   if (pair === "distance-time") {
-    if (!(distanceKmInput > 0) || !(durationValue > 0)) {
+    if (
+      !Number.isFinite(distanceKmInput) ||
+      !(distanceKmInput > 0) ||
+      !Number.isFinite(durationValue) ||
+      !(durationValue > 0)
+    ) {
       return { result: null, error: "Enter a valid distance and time." };
     }
     distanceKm = distanceKmInput;
     durationMin = durationValue;
     paceMinKm = durationMin / distanceKm;
   } else if (pair === "pace-time") {
-    if (!(paceMinKmInput > 0) || !(durationValue > 0)) {
-      return { result: null, error: "Enter a valid pace and time." };
+    if (
+      !Number.isFinite(paceMinKmInput) ||
+      !(paceMinKmInput > 0) ||
+      !Number.isFinite(durationValue) ||
+      !(durationValue > 0)
+    ) {
+      return { result: null, error: "Enter a valid pace or speed and time." };
     }
     paceMinKm = paceMinKmInput;
     durationMin = durationValue;
     distanceKm = durationMin / paceMinKm;
   } else {
-    if (!(paceMinKmInput > 0) || !(distanceKmInput > 0)) {
-      return { result: null, error: "Enter a valid pace and distance." };
+    if (
+      !Number.isFinite(paceMinKmInput) ||
+      !(paceMinKmInput > 0) ||
+      !Number.isFinite(distanceKmInput) ||
+      !(distanceKmInput > 0)
+    ) {
+      return { result: null, error: "Enter a valid pace or speed and distance." };
     }
     paceMinKm = paceMinKmInput;
     distanceKm = distanceKmInput;
@@ -197,6 +208,7 @@ function calculateWorkout({
 export default function Home() {
   const [pair, setPair] = useState<InputPair>("distance-time");
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>("km");
+  const [paceUnit, setPaceUnit] = useState<PaceUnit>("min-km");
   const [weightUnit, setWeightUnit] = useState<WeightUnit>("lb");
   const [activity, setActivity] = useState<Activity>("run");
   const [distance, setDistance] = useState("4.95");
@@ -212,6 +224,7 @@ export default function Home() {
         distance,
         duration,
         pace,
+        paceUnit,
         distanceUnit,
         weight,
         weightUnit,
@@ -223,6 +236,7 @@ export default function Home() {
       distance,
       duration,
       pace,
+      paceUnit,
       distanceUnit,
       weight,
       weightUnit,
@@ -239,13 +253,9 @@ export default function Home() {
         distanceUnit === "km"
           ? result.distanceKm
           : result.distanceKm / KM_PER_MILE;
-      const displayPace =
-        distanceUnit === "km"
-          ? result.paceMinKm
-          : result.paceMinKm * KM_PER_MILE;
       setDistance(inputNumber(displayDistance));
       setDuration(formatClock(result.durationMin));
-      setPace(formatPace(displayPace));
+      setPace(formatPaceInput(result.paceMinKm, paceUnit));
     }
     setPair(nextPair);
   }
@@ -255,14 +265,21 @@ export default function Home() {
     if (result) {
       const displayDistance =
         nextUnit === "km" ? result.distanceKm : result.distanceKm / KM_PER_MILE;
-      const displayPace =
-        nextUnit === "km"
-          ? result.paceMinKm
-          : result.paceMinKm * KM_PER_MILE;
       setDistance(inputNumber(displayDistance));
-      setPace(formatPace(displayPace));
     }
     setDistanceUnit(nextUnit);
+  }
+
+  function changePaceUnit(nextUnit: PaceUnit) {
+    if (nextUnit === paceUnit) return;
+
+    const paceMinKm = result?.paceMinKm ?? parsePaceInput(pace, paceUnit);
+    if (Number.isFinite(paceMinKm) && paceMinKm > 0) {
+      setPace(formatPaceInput(paceMinKm, nextUnit));
+    } else if (pace.trim()) {
+      setPace("");
+    }
+    setPaceUnit(nextUnit);
   }
 
   function changeWeightUnit(nextUnit: WeightUnit) {
@@ -279,6 +296,7 @@ export default function Home() {
   function loadExample() {
     setPair("distance-time");
     setDistanceUnit("km");
+    setPaceUnit("min-km");
     setWeightUnit("lb");
     setActivity("run");
     setDistance("4.95");
@@ -291,6 +309,17 @@ export default function Home() {
   const activeShare = result
     ? Math.min(100, (result.activeCalories / result.grossCalories) * 100)
     : 0;
+  const paceInputLabel = paceUnit === "min-km" ? "Pace" : "Speed";
+  const paceUnitLabel =
+    paceUnit === "min-km" ? "min/km" : paceUnit === "kmh" ? "km/h" : "mph";
+  const pacePlaceholder =
+    paceUnit === "min-km" ? "5:07" : paceUnit === "kmh" ? "11.73" : "7.29";
+  const paceHelp =
+    paceUnit === "min-km"
+      ? "Enter minutes:seconds per kilometre"
+      : paceUnit === "kmh"
+        ? "Enter treadmill speed in kilometres per hour"
+        : "Enter treadmill speed in miles per hour";
 
   return (
     <main>
@@ -300,20 +329,20 @@ export default function Home() {
         </a>
         <div className="header-method">
           <span className="status-dot" aria-hidden="true" />
-          ACSM treadmill method
+          Run / walk calorie estimate
         </div>
       </header>
 
       <section className="hero" id="top">
         <div className="hero-copy">
-          <p className="eyebrow">TREADMILL CALCULATOR / 01</p>
+          <p className="eyebrow">RUN / WALK CALORIE CALCULATOR / 01</p>
           <h1>
-            Precise treadmill metrics. <span>Consistent calorie estimates.</span>
+            Run and walk <span>calorie burn calculator.</span>
           </h1>
           <p className="hero-description">
-            Provide any two workout metrics to derive distance, duration, pace,
-            speed, and an ACSM-based calorie estimate using your body weight and
-            treadmill grade.
+            Enter any two workout values—distance, time, and pace or speed—then
+            add your weight and treadmill incline. RUNGRY calculates the missing
+            value and estimates calories burned.
           </p>
         </div>
         <div className="hero-proof" aria-label="Calculator attributes">
@@ -322,8 +351,8 @@ export default function Home() {
             <span>default incline</span>
           </div>
           <div>
-            <strong>146</strong>
-            <span>default weight, lb</span>
+            <strong>3</strong>
+            <span>input formats</span>
           </div>
           <div>
             <strong>2</strong>
@@ -400,20 +429,32 @@ export default function Home() {
               )}
 
               {pair !== "distance-time" && (
-                <label className="metric-field">
-                  <span>Pace</span>
+                <div className="metric-field">
+                  <label htmlFor="pace-input">{paceInputLabel}</label>
                   <span className="input-shell">
                     <input
+                      id="pace-input"
                       value={pace}
                       onChange={(event) => setPace(event.target.value)}
-                      inputMode="numeric"
-                      placeholder="5:07"
+                      inputMode={paceUnit === "min-km" ? "numeric" : "decimal"}
+                      placeholder={pacePlaceholder}
+                      aria-label={`${paceInputLabel} in ${paceUnitLabel}`}
                       aria-describedby="pace-help"
                     />
-                    <b>/{distanceUnit}</b>
+                    <select
+                      value={paceUnit}
+                      onChange={(event) =>
+                        changePaceUnit(event.target.value as PaceUnit)
+                      }
+                      aria-label="Pace or speed unit"
+                    >
+                      <option value="min-km">min/km</option>
+                      <option value="kmh">km/h</option>
+                      <option value="mph">mph</option>
+                    </select>
                   </span>
-                  <small id="pace-help">Use minutes:seconds</small>
-                </label>
+                  <small id="pace-help">{paceHelp}</small>
+                </div>
               )}
 
               {pair !== "pace-distance" && (
@@ -486,7 +527,7 @@ export default function Home() {
               </label>
 
               <fieldset className="compact-field activity-field">
-                <legend>Movement type</legend>
+                <legend>Walk or run?</legend>
                 <div className="activity-switch">
                   <button
                     type="button"
@@ -505,6 +546,10 @@ export default function Home() {
                     Run
                   </button>
                 </div>
+                <small className="activity-help">
+                  Choose what you actually did—walking and running use different
+                  calorie equations.
+                </small>
               </fieldset>
             </div>
           </div>
@@ -517,7 +562,7 @@ export default function Home() {
                 <span className="live-pill">
                   <span aria-hidden="true" /> LIVE ESTIMATE
                 </span>
-                <span>{activity === "run" ? "RUN" : "WALK"} / GROSS</span>
+                <span>{activity === "run" ? "RUN" : "WALK"} / TOTAL</span>
               </div>
 
               <div className="calorie-hero">
@@ -526,7 +571,7 @@ export default function Home() {
                   <strong>{Math.round(result.grossCalories)}</strong>
                   <span>kcal</span>
                 </div>
-                <p>Gross energy for the full workout</p>
+                <p>Total estimated energy for this workout</p>
               </div>
 
               <div className="result-metrics">
@@ -589,11 +634,10 @@ export default function Home() {
       <section className="method-section" id="method">
         <div className="method-intro">
           <p className="eyebrow">THE METHOD / 02</p>
-          <h2>Workload in. Energy out.</h2>
+          <h2>How the estimate works.</h2>
           <p>
-            RUNGRY uses the ACSM treadmill workload equations, then converts
-            predicted oxygen use into calories using your body weight and exact
-            duration.
+            RUNGRY uses your speed, incline, weight, workout time, and whether
+            you walked or ran to estimate calories burned.
           </p>
         </div>
         <div className="method-points">
@@ -605,12 +649,12 @@ export default function Home() {
           <div>
             <span>02</span>
             <strong>Right equation</strong>
-            <p>You choose walking or running so gait—not guesswork—drives the method.</p>
+            <p>Walking and running use different ACSM calorie equations.</p>
           </div>
           <div>
             <span>03</span>
             <strong>Clear totals</strong>
-            <p>See gross calories and the active portion above resting energy.</p>
+            <p>See total estimated calories and the portion above resting energy.</p>
           </div>
         </div>
         <details className="formula-details">

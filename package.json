@@ -10,7 +10,7 @@
     "build": "vinext build",
     "deploy:cloudflare": "pnpm build && wrangler deploy",
     "start": "vinext start",
-    "test": "vinext build && node --test tests/rendered-html.test.mjs",
+    "test": "vinext build && node --experimental-strip-types --test tests/rendered-html.test.mjs",
     "lint": "eslint app worker tests vite.config.ts next.config.ts eslint.config.mjs"
   },
   "dependencies": {
