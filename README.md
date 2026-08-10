@@ -16,6 +16,18 @@ pnpm dev
 Create a production build with `pnpm build` and run the rendered-output checks
 with `pnpm test`.
 
+## Deployment
+
+RUNGRY is configured as a Cloudflare Worker. After connecting the private
+GitHub repository to Cloudflare Workers Builds, use:
+
+- Build command: `pnpm build`
+- Deploy command: `pnpm exec wrangler deploy`
+- Production branch: `main`
+
+The deployed calculator is public, while its GitHub source repository can
+remain private.
+
 ## Calculation defaults
 
 - Body weight: 146 lb
